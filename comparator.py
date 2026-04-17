@@ -1,12 +1,18 @@
 import json
-
+ 
 def load_config():
     with open('config.json', 'r') as f:
         return json.load(f)
 
-def find_duplicates(hash_map):
-    config = load_config()
-    threshold = config['similarity_threshold']
+def percent_to_threshold(percent):
+    """Converts similarity percentage (0-100) to Hamming distance threshold (0-64)."""
+    return int(64 * (1 - percent / 100))
+ 
+def find_duplicates(hash_map, threshold=None):
+
+    if threshold is None:
+        config = load_config()
+        threshold = config['similarity_threshold']
     
     # hash_map: {path: hash}
     paths = list(hash_map.keys())

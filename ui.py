@@ -16,6 +16,7 @@ class DuplicateFinderGUI:
         self.root.geometry("800x600")
 
         self.selected_path = tk.StringVar()
+        self.similarity_percent = tk.DoubleVar(value=92.0)
         self.duplicates = {}
 
         self.setup_ui()
@@ -31,6 +32,17 @@ class DuplicateFinderGUI:
         ttk.Label(select_frame, text="Pasta:").pack(side=tk.LEFT)
         ttk.Entry(select_frame, textvariable=self.selected_path, width=50).pack(side=tk.LEFT, padx=10)
         ttk.Button(select_frame, text="Selecionar", command=self.browse_folder).pack(side=tk.LEFT)
+
+        # Similarity Area
+        sim_frame = ttk.Frame(main_frame)
+        sim_frame.pack(fill=tk.X, pady=10)
+        
+        ttk.Label(sim_frame, text="Similaridade Mínima:").pack(side=tk.LEFT)
+        self.sim_slider = ttk.Scale(sim_frame, from_=0, to=100, orient=tk.HORIZONTAL, 
+                                    variable=self.similarity_percent, command=self.update_sim_label)
+        self.sim_slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=10)
+        self.sim_label = ttk.Label(sim_frame, text=f"{self.similarity_percent.get():.1f}%")
+        self.sim_label.pack(side=tk.LEFT)
 
         # Control Area
         ctrl_frame = ttk.Frame(main_frame)
@@ -69,6 +81,9 @@ class DuplicateFinderGUI:
         if folder:
             self.selected_path.set(folder)
 
+    def update_sim_label(self, event):
+        self.sim_label.config(text=f"{self.similarity_percent.get():.1f}%")
+
     def start_scan(self):
         path = self.selected_path.get()
         if not path:
@@ -106,7 +121,13 @@ class DuplicateFinderGUI:
                     self.root.after(0, lambda v=progress_val: self.progress.configure(value=v))
 
             self.update_status("Comparando similaridades...", 80)
-            self.duplicates = find_duplicates(hash_map)
+            
+            # Calculate Hamming distance threshold from percentage
+            percent = self.similarity_percent.get()
+            from comparator import percent_to_threshold
+            threshold = percent_to_threshold(percent)
+            
+            self.duplicates = find_duplicates(hash_map, threshold=threshold)
             
             self.root.after(0, self.display_results)
             self.root.after(0, lambda: self.finish_scan(f"Concluído! {len(self.duplicates)} grupos encontrados."))
