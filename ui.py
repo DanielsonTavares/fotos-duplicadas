@@ -1,6 +1,7 @@
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import threading
+from PIL import Image, ImageTk
 from scanner import scan_images
 from hashing import calculate_phash
 from comparator import find_duplicates
@@ -45,8 +46,16 @@ class DuplicateFinderGUI:
         self.status_label.pack(side=tk.LEFT)
 
         # Results Area
-        self.result_list = tk.Listbox(main_frame, selectmode=tk.EXTENDED)
-        self.result_list.pack(fill=tk.BOTH, expand=True, pady=10)
+        results_frame = ttk.Frame(main_frame)
+        results_frame.pack(fill=tk.BOTH, expand=True, pady=10)
+
+        self.result_list = tk.Listbox(results_frame, selectmode=tk.EXTENDED)
+        self.result_list.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.result_list.bind('<<ListboxSelect>>', self.update_preview)
+
+        # Preview Area
+        self.preview_label = ttk.Label(results_frame, text="Prévia da imagem")
+        self.preview_label.pack(side=tk.RIGHT, padx=10)
 
         # Action Area
         action_frame = ttk.Frame(main_frame)
@@ -121,6 +130,28 @@ class DuplicateFinderGUI:
             for img in group:
                 self.result_list.insert(tk.END, f"  - {img}")
             self.result_list.insert(tk.END, "")
+
+    def update_preview(self, event):
+        selection = self.result_list.curselection()
+        if not selection:
+            return
+
+        idx = selection[0]
+        text = self.result_list.get(idx)
+
+        if text.startswith("  - "):
+            path = text[4:].strip()
+            try:
+                img = Image.open(path)
+                # Resize image to fit in preview area while keeping aspect ratio
+                img.thumbnail((300, 300))
+                photo = ImageTk.PhotoImage(img)
+                self.preview_label.config(image=photo, text="")
+                self.preview_label.image = photo  # Keep a reference
+            except Exception as e:
+                self.preview_label.config(image='', text=f"Erro ao carregar:\n{e}")
+        else:
+            self.preview_label.config(image='', text="Selecione uma imagem")
 
     def finish_scan(self, message):
         self.status_label.config(text=message)
