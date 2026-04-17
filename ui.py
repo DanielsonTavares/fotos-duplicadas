@@ -132,7 +132,7 @@ class DuplicateFinderGUI:
             return
             
         if messagebox.askyesno("Confirmar", "Deseja deletar permanentemente os arquivos selecionados?"):
-            for idx in selected_indices:
+            for idx in reversed(selected_indices):
                 text = self.result_list.get(idx)
                 if text.startswith("  -> "):
                     path = text[5:].strip()
@@ -148,21 +148,35 @@ class DuplicateFinderGUI:
         if not selected_indices:
             return
 
-        with open('config.json', 'r') as f:
-            config = json.load(f)
-        
-        backup_dir = os.path.join(self.selected_path.get(), config['default_move_folder'])
-        if not os.path.exists(backup_dir):
-            os.makedirs(backup_dir)
+        path_root = self.selected_path.get()
+        if not path_root:
+            messagebox.showwarning("Aviso", "Selecione a pasta de origem primeiro.")
+            return
 
-        for idx in selected_indices:
-            text = self.result_list.get(idx)
-            if text.startswith("  -> "):
-                path = text[5:].strip()
-                try:
-                    shutil.move(path, os.path.join(backup_dir, os.path.basename(path)))
-                    self.result_list.delete(idx)
-                except Exception as e:
-                    print(f"Erro ao mover {path}: {e}")
-        
-        messagebox.showinfo("Sucesso", f"Arquivos movidos para {backup_dir}")
+        try:
+            with open('config.json', 'r') as f:
+                config = json.load(f)
+            
+            backup_dir = os.path.join(path_root, config['default_move_folder'])
+            if not os.path.exists(backup_dir):
+                os.makedirs(backup_dir)
+
+            files_moved = 0
+            for idx in reversed(selected_indices):
+                text = self.result_list.get(idx)
+                if text.startswith("  -> "):
+                    path = text[5:].strip()
+                    try:
+                        shutil.move(path, os.path.join(backup_dir, os.path.basename(path)))
+                        self.result_list.delete(idx)
+                        files_moved += 1
+                    except Exception as e:
+                        print(f"Erro ao mover {path}: {e}")
+            
+            if files_moved > 0:
+                messagebox.showinfo("Sucesso", f"{files_moved} arquivos movidos para {backup_dir}")
+            else:
+                messagebox.showwarning("Aviso", "Nenhum arquivo válido para mover foi selecionado.")
+                
+        except Exception as e:
+            messagebox.showerror("Erro", f"Erro ao processar backup: {e}")
