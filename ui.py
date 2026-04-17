@@ -116,10 +116,11 @@ class DuplicateFinderGUI:
             return
 
         for main_img, group in self.duplicates.items():
-            self.result_list.insert(tk.END, f"Grupo: {os.path.basename(main_img)}")
-            for img in group[1:]:
-                self.result_list.insert(tk.END, f"  -> {img}")
-            self.result_list.insert(tk.END, "-"*40)
+            self.result_list.insert(tk.END, f"--- Grupo de Similaridade ---")
+            # List all images in the group, including the main one
+            for img in group:
+                self.result_list.insert(tk.END, f"  - {img}")
+            self.result_list.insert(tk.END, "")
 
     def finish_scan(self, message):
         self.status_label.config(text=message)
@@ -134,8 +135,8 @@ class DuplicateFinderGUI:
         if messagebox.askyesno("Confirmar", "Deseja deletar permanentemente os arquivos selecionados?"):
             for idx in reversed(selected_indices):
                 text = self.result_list.get(idx)
-                if text.startswith("  -> "):
-                    path = text[5:].strip()
+                if text.startswith("  - "):
+                    path = text[4:].strip()
                     try:
                         os.remove(path)
                         self.result_list.delete(idx)
@@ -164,8 +165,8 @@ class DuplicateFinderGUI:
             files_moved = 0
             for idx in reversed(selected_indices):
                 text = self.result_list.get(idx)
-                if text.startswith("  -> "):
-                    path = text[5:].strip()
+                if text.startswith("  - "):
+                    path = text[4:].strip()
                     try:
                         shutil.move(path, os.path.join(backup_dir, os.path.basename(path)))
                         self.result_list.delete(idx)
