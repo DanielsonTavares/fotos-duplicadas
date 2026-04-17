@@ -1,0 +1,5 @@
+{
+  "similarity_threshold": 5,
+  "supported_extensions": [".jpg", ".jpeg", ".png", ".webp"],
+  "default_move_folder": "duplicates_backup"
+}

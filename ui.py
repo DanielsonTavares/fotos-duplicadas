@@ -1,0 +1,168 @@
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+import threading
+from scanner import scan_images
+from hashing import calculate_phash
+from comparator import find_duplicates
+import os
+import shutil
+import json
+
+class DuplicateFinderGUI:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("FotoDuplicada - Detector de Imagens")
+        self.root.geometry("800x600")
+
+        self.selected_path = tk.StringVar()
+        self.duplicates = {}
+
+        self.setup_ui()
+
+    def setup_ui(self):
+        main_frame = ttk.Frame(self.root, padding="20")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+
+        # Selection Area
+        select_frame = ttk.Frame(main_frame)
+        select_frame.pack(fill=tk.X, pady=10)
+
+        ttk.Label(select_frame, text="Pasta:").pack(side=tk.LEFT)
+        ttk.Entry(select_frame, textvariable=self.selected_path, width=50).pack(side=tk.LEFT, padx=10)
+        ttk.Button(select_frame, text="Selecionar", command=self.browse_folder).pack(side=tk.LEFT)
+
+        # Control Area
+        ctrl_frame = ttk.Frame(main_frame)
+        ctrl_frame.pack(fill=tk.X, pady=10)
+
+        self.scan_btn = ttk.Button(ctrl_frame, text="Buscar Duplicadas", command=self.start_scan)
+        self.scan_btn.pack(side=tk.LEFT)
+
+        self.progress = ttk.Progressbar(ctrl_frame, orient=tk.HORIZONTAL, length=300, mode='determinate')
+        self.progress.pack(side=tk.LEFT, padx=20)
+        
+        self.status_label = ttk.Label(ctrl_frame, text="Aguardando...")
+        self.status_label.pack(side=tk.LEFT)
+
+        # Results Area
+        self.result_list = tk.Listbox(main_frame, selectmode=tk.EXTENDED)
+        self.result_list.pack(fill=tk.BOTH, expand=True, pady=10)
+
+        # Action Area
+        action_frame = ttk.Frame(main_frame)
+        action_frame.pack(fill=tk.X, pady=10)
+
+        ttk.Button(action_frame, text="Deletar Selecionados", command=self.delete_selected).pack(side=tk.LEFT, padx=5)
+        ttk.Button(action_frame, text="Mover para Backup", command=self.move_to_backup).pack(side=tk.LEFT, padx=5)
+
+    def browse_folder(self):
+        folder = filedialog.askdirectory()
+        if folder:
+            self.selected_path.set(folder)
+
+    def start_scan(self):
+        path = self.selected_path.get()
+        if not path:
+            messagebox.showwarning("Aviso", "Por favor, selecione uma pasta.")
+            return
+
+        self.scan_btn.config(state=tk.DISABLED)
+        self.result_list.delete(0, tk.END)
+        
+        # Run scan in separate thread to keep GUI responsive
+        thread = threading.Thread(target=self.run_scan_process, args=(path,))
+        thread.start()
+
+    def run_scan_process(self, path):
+        try:
+            self.update_status("Escaneando arquivos...", 10)
+            files = scan_images(path)
+            
+            if not files:
+                self.root.after(0, lambda: self.finish_scan("Nenhuma imagem encontrada."))
+                return
+
+            self.update_status("Gerando hashes...", 30)
+            hash_map = {}
+            total = len(files)
+            
+            for i, file in enumerate(files):
+                h = calculate_phash(file)
+                if h:
+                    hash_map[file] = h
+                
+                # Update progress every 10 files to avoid overhead
+                if i % 10 == 0:
+                    progress_val = 30 + (i / total * 50)
+                    self.root.after(0, lambda v=progress_val: self.progress.configure(value=v))
+
+            self.update_status("Comparando similaridades...", 80)
+            self.duplicates = find_duplicates(hash_map)
+            
+            self.root.after(0, self.display_results)
+            self.root.after(0, lambda: self.finish_scan(f"Concluído! {len(self.duplicates)} grupos encontrados."))
+
+        except Exception as e:
+            self.root.after(0, lambda: messagebox.showerror("Erro", str(e)))
+            self.root.after(0, lambda: self.scan_btn.config(state=tk.NORMAL))
+
+    def update_status(self, text, progress_val):
+        self.root.after(0, lambda: self.status_label.config(text=text))
+        self.root.after(0, lambda: self.progress.configure(value=progress_val))
+
+    def display_results(self):
+        if not self.duplicates:
+            self.result_list.insert(tk.END, "Nenhuma duplicada encontrada.")
+            return
+
+        for main_img, group in self.duplicates.items():
+            self.result_list.insert(tk.END, f"Grupo: {os.path.basename(main_img)}")
+            for img in group[1:]:
+                self.result_list.insert(tk.END, f"  -> {img}")
+            self.result_list.insert(tk.END, "-"*40)
+
+    def finish_scan(self, message):
+        self.status_label.config(text=message)
+        self.progress.configure(value=100)
+        self.scan_btn.config(state=tk.NORMAL)
+
+    def delete_selected(self):
+        selected_indices = self.result_list.curselection()
+        if not selected_indices:
+            return
+            
+        if messagebox.askyesno("Confirmar", "Deseja deletar permanentemente os arquivos selecionados?"):
+            for idx in selected_indices:
+                text = self.result_list.get(idx)
+                if text.startswith("  -> "):
+                    path = text[5:].strip()
+                    try:
+                        os.remove(path)
+                        self.result_list.delete(idx)
+                    except Exception as e:
+                        print(f"Erro ao deletar {path}: {e}")
+            messagebox.showinfo("Sucesso", "Arquivos deletados.")
+
+    def move_to_backup(self):
+        selected_indices = self.result_list.curselection()
+        if not selected_indices:
+            return
+
+        with open('config.json', 'r') as f:
+            config = json.load(f)
+        
+        backup_dir = os.path.join(self.selected_path.get(), config['default_move_folder'])
+        if not os.path.exists(backup_dir):
+            os.makedirs(backup_dir)
+
+        for idx in selected_indices:
+            text = self.result_list.get(idx)
+            if text.startswith("  -> "):
+                path = text[5:].strip()
+                try:
+                    shutil.move(path, os.path.join(backup_dir, os.path.basename(path)))
+                    self.result_list.delete(idx)
+                except Exception as e:
+                    print(f"Erro ao mover {path}: {e}")
+        
+        messagebox.showinfo("Sucesso", f"Arquivos movidos para {backup_dir}")
